@@ -1646,6 +1646,7 @@ export function universalSdkSource({ publicBaseUrl, siteKey, consentMode = true 
     if(hit){acq.landing=w.location.href.split("#")[0];try{localStorage.setItem(K_UTM,JSON.stringify(acq))}catch(e){}}
     return acq;
   }
+  var SAME=false;try{SAME=new URL(BASE,w.location.href).origin===w.location.origin}catch(e){}
   var acq={};
   var consentGranted=!CONSENT_REQ||w.__ZAPFLOW_CONSENT__===true;
   function send(eventName,extra){
@@ -1659,11 +1660,16 @@ export function universalSdkSource({ publicBaseUrl, siteKey, consentMode = true 
       page_url:w.location.origin+w.location.pathname,
       referrer:d.referrer.split(/[?#]/)[0]
     },acq,extra||{});
-    try{
-      var blob=new Blob([JSON.stringify(body)],{type:"application/json"});
-      if(navigator.sendBeacon && navigator.sendBeacon(BASE+"/t/collect",blob))return
-    }catch(e){}
-    fetch(BASE+"/t/collect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),keepalive:true}).catch(function(){});
+    // sendBeacon sempre vai com credenciais: entre origens o preflight do JSON exige
+    // Access-Control-Allow-Credentials e o /t/collect não libera. O navegador descarta em silêncio
+    // depois de o sendBeacon ter devolvido true. Por isso ele só vale na mesma origem.
+    if(SAME){
+      try{
+        var blob=new Blob([JSON.stringify(body)],{type:"application/json"});
+        if(navigator.sendBeacon && navigator.sendBeacon(BASE+"/t/collect",blob))return
+      }catch(e){}
+    }
+    fetch(BASE+"/t/collect",{method:"POST",mode:"cors",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),keepalive:true}).catch(function(){});
   }
   w.ZapFlowTrack={
     grantConsent:function(){if(consentGranted)return;consentGranted=true;acq=captureAcq();send("session_started");send("page_view")},
